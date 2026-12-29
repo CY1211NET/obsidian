@@ -14,14 +14,15 @@ Crain's Blog — a React 19 + Vite 6 + TypeScript personal blog with Tailwind CS
 | Dev server (port 3000) | `npm run dev` |
 | Production build | `npm run build` |
 | Preview production build | `npm run preview` |
+| Test Markdown parsing | `npm test` |
 | Type-check | `npm run lint` (runs `tsc --noEmit`) |
 | Clean build artifacts | `npm run clean` |
 
-There is no test framework, linter, or formatter configured.
+Tests use the Node.js test runner via tsx.
 
 ## Architecture
 
-**Content pipeline:** Markdown files in `post/` → loaded eagerly via `import.meta.glob('/post/**/*.md', { query: '?raw', import: 'default', eager: true })` in [src/data.ts](src/data.ts) → frontmatter parsed client-side with `gray-matter` (Buffer polyfill for browser) → sorted by date, drafts filtered out.
+**Content pipeline:** Markdown files in `post/` → loaded eagerly via `import.meta.glob('/post/**/*.md', { query: '?raw', import: 'default', eager: true })` in [src/data.ts](src/data.ts) → frontmatter parsed client-side as YAML with `js-yaml` → sorted by date, drafts filtered out.
 
 **Routing** (React Router v7, defined in [src/App.tsx](src/App.tsx)):
 - `/` — Home: post listing with category/tag/year/month filters and pagination
@@ -47,14 +48,14 @@ See [.env.example](.env.example). Required:
 
 ## Blog Post Frontmatter
 
-Posts use YAML frontmatter parsed by `gray-matter`. Key fields: `title`, `date`, `category`, `tags`, `author`, `draft` (boolean — draft posts are excluded from home/timeline listings).
+Posts use YAML frontmatter parsed by `js-yaml`. Key fields: `title`, `date`, `category`, `tags`, `author`, `draft` (boolean — draft posts are excluded from home/timeline listings).
 
 ## Key Libraries
 
 - **Markdown:** `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex`
 - **Code blocks:** `react-syntax-highlighter` (Prism, vscDarkPlus theme)
 - **Diagrams:** `mermaid` v11 (custom renderer in [src/components/Mermaid.tsx](src/components/Mermaid.tsx))
-- **Math:** `katex` v0.16
+- **Math:** `katex` v0.19. The npm override keeps the Markdown and Mermaid renderers on the same patched version.
 - **Animations:** `motion` (Framer Motion) v12
 - **Comments:** `@giscus/react` (GitHub Discussions-backed)
 - **Icons:** `lucide-react`

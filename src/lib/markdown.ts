@@ -1,10 +1,6 @@
-import matter from 'gray-matter';
-import { Buffer } from 'buffer';
+import { CORE_SCHEMA, load, timestampTag } from 'js-yaml';
 
-// Polyfill Buffer for gray-matter in browser
-if (typeof window !== 'undefined' && !window.Buffer) {
-  window.Buffer = Buffer;
-}
+const postSchema = CORE_SCHEMA.withTags(timestampTag);
 
 export interface PostMetadata {
   title: string;
@@ -33,20 +29,24 @@ export const parseMarkdown = (content: string) => {
     };
   }
 
-  try {
-    const { data, content: body } = matter(content);
-    
-    // Ensure dates are strings to avoid React rendering errors
-    const sanitizedData = { ...data };
-    Object.keys(sanitizedData).forEach(key => {
-      if (sanitizedData[key] instanceof Date) {
-        sanitizedData[key] = sanitizedData[key].toISOString().split('T')[0];
-      }
-    });
+  // Only accept a YAML block at the start of a post. Never evaluate language-tagged blocks.
+  const header = /^\uFEFF?---[ \t]*\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/.exec(content);
+  if (!header) {
+    return { metadata: null, content };
+  }
 
+  try {
+    const data = load(header[1], { schema: postSchema });
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { metadata: null, content: content.slice(header[0].length) };
+    }
+    const metadata = Object.fromEntries(Object.entries(data).map(([key, value]) => [
+      key,
+      value instanceof Date ? value.toISOString().slice(0, 10) : value
+    ]));
     return {
-      metadata: sanitizedData as PostMetadata,
-      content: body || ''
+      metadata: metadata as PostMetadata,
+      content: content.slice(header[0].length)
     };
   } catch (e) {
     console.error('Error parsing frontmatter:', e);

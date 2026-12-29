@@ -7,14 +7,6 @@ interface MermaidProps {
   chart: string;
 }
 
-// Initialize mermaid with default config
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'loose',
-  fontFamily: 'inherit',
-});
-
 export const Mermaid: React.FC<MermaidProps> = ({ chart }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState<string>('');
@@ -35,6 +27,9 @@ export const Mermaid: React.FC<MermaidProps> = ({ chart }) => {
         
         // Configure mermaid based on theme
         mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: 'strict',
+          fontFamily: 'inherit',
           theme: isDark ? 'dark' : 'default',
           themeVariables: isDark ? {
             primaryColor: '#262626',
