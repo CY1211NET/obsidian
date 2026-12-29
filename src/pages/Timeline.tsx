@@ -46,11 +46,11 @@ export const Timeline = () => {
       ...t,
       isPost: false
     }))
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), []);
+  ].sort((a, b) => b.date.localeCompare(a.date)), []);
 
   const categories = Array.from(new Set(combinedItems.map(item => item.category)));
   const allTags = Array.from(new Set(combinedItems.flatMap(item => item.tags)));
-  const years = Array.from(new Set(combinedItems.map(item => new Date(item.date).getFullYear().toString()))).sort((a, b) => b.localeCompare(a));
+  const years = Array.from(new Set(combinedItems.map(item => item.date.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
   
   const categoryCounts = combinedItems.reduce((acc, item) => {
     acc[item.category] = (acc[item.category] || 0) + 1;
@@ -65,15 +65,15 @@ export const Timeline = () => {
   }, {} as Record<string, number>);
 
   const yearCounts = combinedItems.reduce((acc, item) => {
-    const year = new Date(item.date).getFullYear().toString();
+    const year = item.date.slice(0, 4);
     acc[year] = (acc[year] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
   const availableMonths = selectedYear 
     ? Array.from(new Set(combinedItems
-        .filter(item => new Date(item.date).getFullYear().toString() === selectedYear)
-        .map(item => (new Date(item.date).getMonth() + 1).toString().padStart(2, '0'))
+        .filter(item => item.date.slice(0, 4) === selectedYear)
+        .map(item => item.date.slice(5, 7))
       )).sort((a, b) => a.localeCompare(b))
     : [];
 
@@ -84,11 +84,10 @@ export const Timeline = () => {
 
   const filteredTimeline = useMemo(() => {
     return combinedItems.filter(item => {
-      const itemDate = new Date(item.date);
       const categoryMatch = !selectedCategory || item.category === selectedCategory;
       const tagsMatch = selectedTags.length === 0 || selectedTags.every(tag => item.tags.includes(tag));
-      const yearMatch = !selectedYear || itemDate.getFullYear().toString() === selectedYear;
-      const monthMatch = !selectedMonth || (itemDate.getMonth() + 1).toString().padStart(2, '0') === selectedMonth;
+      const yearMatch = !selectedYear || item.date.slice(0, 4) === selectedYear;
+      const monthMatch = !selectedMonth || item.date.slice(5, 7) === selectedMonth;
       
       return categoryMatch && tagsMatch && yearMatch && monthMatch;
     });
@@ -112,9 +111,7 @@ export const Timeline = () => {
   // Group items by year and month
   const groupedTimeline = useMemo(() => {
     return filteredTimeline.reduce((acc, item) => {
-      const date = new Date(item.date);
-      const year = date.getFullYear().toString();
-      const month = (date.getMonth() + 1).toString().padStart(2, '0');
+      const [year, month] = item.date.split('-');
       
       if (!acc[year]) acc[year] = {};
       if (!acc[year][month]) acc[year][month] = [];
@@ -147,17 +144,14 @@ export const Timeline = () => {
   };
 
   const getYearSummary = (year: string) => {
-    const items = filteredTimeline.filter(item => new Date(item.date).getFullYear().toString() === year);
-    if (items.length === 0) return null;
-    
-    // Sort just in case, newest first
-    const sortedItems = [...items].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const sortedItems = filteredTimeline.filter(item => item.date.slice(0, 4) === year);
+    if (sortedItems.length === 0) return null;
     const count = sortedItems.length;
     const latest = sortedItems[0];
     const earliest = sortedItems[sortedItems.length - 1];
 
     const monthsCount = sortedItems.reduce((acc, item) => {
-      const month = (new Date(item.date).getMonth() + 1).toString().padStart(2, '0');
+      const month = item.date.slice(5, 7);
       acc[month] = (acc[month] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);

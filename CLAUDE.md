@@ -14,7 +14,7 @@ Crain's Blog — a React 19 + Vite 6 + TypeScript personal blog with Tailwind CS
 | Dev server (port 3000) | `npm run dev` |
 | Production build | `npm run build` |
 | Preview production build | `npm run preview` |
-| Test Markdown parsing | `npm test` |
+| Run unit tests | `npm test` |
 | Type-check | `npm run lint` (runs `tsc --noEmit`) |
 | Clean build artifacts | `npm run clean` |
 
@@ -22,7 +22,7 @@ Tests use the Node.js test runner via tsx.
 
 ## Architecture
 
-**Content pipeline:** Markdown files in `post/` → loaded eagerly via `import.meta.glob('/post/**/*.md', { query: '?raw', import: 'default', eager: true })` in [src/data.ts](src/data.ts) → frontmatter parsed client-side as YAML with `js-yaml` → sorted by date, drafts filtered out.
+[src/data.ts](src/data.ts) loads posts with an eager Vite glob. The blog-posts plugin in [vite.config.ts](vite.config.ts) parses YAML during the build. [src/lib/posts.ts](src/lib/posts.ts) excludes drafts, hidden paths and empty bodies, then returns only public fields and article text. Invalid headers stop the build and identify the affected file.
 
 **Routing** (React Router v7, defined in [src/App.tsx](src/App.tsx)):
 - `/` — Home: post listing with category/tag/year/month filters and pagination
@@ -48,7 +48,7 @@ See [.env.example](.env.example). Required:
 
 ## Blog Post Frontmatter
 
-Posts use YAML frontmatter parsed by `js-yaml`. Key fields: `title`, `date`, `category`, `tags`, `author`, `draft` (boolean — draft posts are excluded from home/timeline listings).
+Posts use YAML frontmatter parsed by `js-yaml`. Use `title`, `date`, `category`, `tags` (a list), `author` and `draft`. Dates keep the calendar day written in the post. Files inside a `draft/` folder and posts marked `draft: true` are excluded from the site. Files tracked in a public repository remain public on GitHub.
 
 ## Key Libraries
 

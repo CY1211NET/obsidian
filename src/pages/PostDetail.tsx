@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, Calendar, BookOpen, User, Folder, Tag, Twitter, Github, X } from 'lucide-react';
+import { ArrowLeft, Calendar, BookOpen, User, Folder, Tag, X } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -10,23 +10,24 @@ import 'katex/dist/katex.min.css';
 
 import { posts } from '../data';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { parseMarkdown } from '../lib/markdown';
 import { useLanguage } from '../contexts/LanguageContext';
 import { siteConfig } from '../siteConfig';
 
-import { CodeBlock, ImageLightbox, GiscusComments, TableOfContents, extractText } from '../App';
+import { CodeBlock, ImageLightbox, GiscusComments, TableOfContents } from '../App';
 import { Mermaid } from '../components/Mermaid';
 
 export const PostDetail = () => {
   const { id } = useParams<{ id: string }>();
   const post = posts.find((p) => p.id === id);
   const { pathname } = useLocation();
+  const contentRef = React.useRef<HTMLDivElement>(null);
 
   useDocumentTitle(post?.title || "Article");
   
   const { language } = useLanguage();
   const ui = siteConfig.ui[language as 'zh' | 'en'] || siteConfig.ui.zh;
 
+  const [activeImage, setActiveImage] = useState<{ src: string; alt: string } | null>(null);
   const [drawerState, setDrawerState] = useState<{
     isOpen: boolean;
     type: 'category' | 'tag';
@@ -36,9 +37,9 @@ export const PostDetail = () => {
   const relatedPosts = React.useMemo(() => {
     if (!drawerState.isOpen || !drawerState.value) return [];
     if (drawerState.type === 'category') {
-      return posts.filter(p => p.id !== post?.id && p.category === drawerState.value && !p.draft);
+      return posts.filter(p => p.id !== post?.id && p.category === drawerState.value);
     } else {
-      return posts.filter(p => p.id !== post?.id && p.tags.includes(drawerState.value) && !p.draft);
+      return posts.filter(p => p.id !== post?.id && p.tags.includes(drawerState.value));
     }
   }, [drawerState, post?.id]);
 
@@ -55,23 +56,12 @@ export const PostDetail = () => {
     );
   }
 
-  // Use the parser to extract metadata and content
-  const { metadata, content } = parseMarkdown(post.content);
-  
-  // Merge metadata from frontmatter with static data (frontmatter takes precedence)
-  const displayTitle = metadata?.title || post.title;
-  const displayDate = metadata?.date || post.date;
-  const displayUpdated = metadata?.updated || post.updated;
-  const displayCategory = metadata?.category || post.category;
-  const displayTags = metadata?.tags || post.tags;
-  const displayAuthor = metadata?.author || post.author;
+  const { content } = post;
 
   // Calculate Prev/Next posts
   const currentIndex = posts.findIndex(p => p.id === post.id);
   const prevPost = currentIndex > 0 ? posts[currentIndex - 1] : null;
   const nextPost = currentIndex < posts.length - 1 ? posts[currentIndex + 1] : null;
-
-  const [activeImage, setActiveImage] = useState<{ src: string; alt: string } | null>(null);
 
   return (
     <>
@@ -95,39 +85,39 @@ export const PostDetail = () => {
               <span className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">
                 <Calendar size={10} /> Published
               </span>
-              <p className="text-sm font-medium">{displayDate}</p>
+              <p className="text-sm font-medium">{post.date}</p>
             </div>
             <div className="space-y-1">
               <span className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">
                 <BookOpen size={10} /> Reading Time
               </span>
-              <p className="text-sm font-medium">{post.readingTime} min</p>
+              <p className="text-sm font-medium">{post.readingTime} {ui.post.drawer.readTime}</p>
             </div>
             <div className="space-y-1">
               <span className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">
                 <User size={10} /> Author
               </span>
-              <p className="text-sm font-medium">{displayAuthor || 'Crain'}</p>
+              <p className="text-sm font-medium">{post.author || 'Crain'}</p>
             </div>
             <div className="space-y-1">
               <span className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">
                 <Folder size={10} /> Category
               </span>
               <button 
-                onClick={() => setDrawerState({ isOpen: true, type: 'category', value: displayCategory })}
+                onClick={() => setDrawerState({ isOpen: true, type: 'category', value: post.category })}
                 className="text-sm font-medium hover:underline text-left block"
               >
-                {displayCategory}
+                {post.category}
               </button>
             </div>
           </div>
 
           <div className="space-y-6">
             <h1 className="text-2xl md:text-4xl font-bold tracking-tighter leading-tight">
-              {displayTitle}
+              {post.title}
             </h1>
             <div className="flex flex-wrap gap-2">
-              {displayTags.map(tag => (
+              {post.tags.map(tag => (
                 <button 
                   key={tag} 
                   onClick={() => setDrawerState({ isOpen: true, type: 'tag', value: tag })}
@@ -141,33 +131,9 @@ export const PostDetail = () => {
         </div>
       </header>
 
-      <div className="markdown-body">
+      <div ref={contentRef} className="markdown-body [&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-28">
         <Markdown
           components={{
-            h1: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h1 id={id} {...props}>{children}</h1>;
-            },
-            h2: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h2 id={id} {...props}>{children}</h2>;
-            },
-            h3: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h3 id={id} {...props}>{children}</h3>;
-            },
-            h4: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h4 id={id} {...props}>{children}</h4>;
-            },
-            h5: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h5 id={id} {...props}>{children}</h5>;
-            },
-            h6: ({ children, ...props }) => {
-              const id = extractText(children).toLowerCase().replace(/\s+/g, '-');
-              return <h6 id={id} {...props}>{children}</h6>;
-            },
             img: ({ src, alt, ...props }) => (
               <div className="my-8 rounded-3xl overflow-hidden group cursor-zoom-in">
                 <img 
@@ -216,12 +182,21 @@ export const PostDetail = () => {
               </p>
            </div>
            <div className="flex gap-4">
-              <button className="p-4 rounded-2xl bg-white dark:bg-neutral-950 border-2 border-neutral-200 dark:border-neutral-800 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors shadow-sm">
-                <Twitter size={18} />
-              </button>
-              <button className="p-4 rounded-2xl bg-white dark:bg-neutral-950 border-2 border-neutral-200 dark:border-neutral-800 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors shadow-sm">
-                <Github size={18} />
-              </button>
+              {siteConfig.socials
+                .filter(({ name, url }) => url && (name === 'Twitter' || name === 'GitHub'))
+                .map(({ name, url, icon: Icon }) => (
+                  <a
+                    key={name}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={name}
+                    title={name}
+                    className="p-4 rounded-2xl bg-white dark:bg-neutral-950 border-2 border-neutral-200 dark:border-neutral-800 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors shadow-sm"
+                  >
+                    <Icon size={18} />
+                  </a>
+                ))}
            </div>
         </div>
 
@@ -246,7 +221,7 @@ export const PostDetail = () => {
       </footer>
       </div>
       
-      <TableOfContents content={content} />
+      <TableOfContents key={post.id} contentRef={contentRef} />
     </motion.article>
 
     <AnimatePresence>
@@ -301,7 +276,7 @@ export const PostDetail = () => {
                            <Link key={rp.id} to={`/post/${rp.id}`} onClick={() => setDrawerState({ ...drawerState, isOpen: false })} className="block p-5 rounded-3xl border-2 border-neutral-100 dark:border-neutral-800 hover:border-neutral-900 dark:hover:border-neutral-100 transition-colors bg-neutral-50/50 dark:bg-neutral-900/30 group">
                               <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-3 flex justify-between items-center">
                                  <span>{rp.date}</span>
-                                 <span className="flex items-center gap-1.5"><BookOpen size={10} /> {rp.readingTime} {ui.post?.drawer?.readTime}</span>
+                                 <span className="flex items-center gap-1.5"><BookOpen size={10} /> {rp.readingTime} {ui.post.drawer.readTime}</span>
                               </p>
                               <h4 className="text-base font-bold leading-snug group-hover:underline text-neutral-900 dark:text-neutral-100">{rp.title}</h4>
                               <div className="mt-4 flex flex-wrap gap-2">

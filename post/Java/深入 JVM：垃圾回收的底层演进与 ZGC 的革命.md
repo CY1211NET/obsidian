@@ -2,7 +2,7 @@
 title: 深入 JVM：垃圾回收的底层演进与 ZGC 的革命
 date: '2023-11-20'
 updated: '2023-11-20'
-category:Java
+category: Java
 tags:
 - Java
 - JVM

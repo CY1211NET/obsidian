@@ -46,7 +46,7 @@ export const Home = () => {
 
   const categories = Array.from(new Set(posts.map(p => p.category)));
   const allTags = Array.from(new Set(posts.flatMap(p => p.tags)));
-  const years = Array.from(new Set(posts.map(p => new Date(p.date).getFullYear().toString()))).sort((a, b) => b.localeCompare(a));
+  const years = Array.from(new Set(posts.map(p => p.date.slice(0, 4)))).sort((a, b) => b.localeCompare(a));
 
   const categoryCounts = posts.reduce((acc, item) => {
     acc[item.category] = (acc[item.category] || 0) + 1;
@@ -61,7 +61,7 @@ export const Home = () => {
   }, {} as Record<string, number>);
 
   const yearCounts = posts.reduce((acc, item) => {
-    const year = new Date(item.date).getFullYear().toString();
+    const year = item.date.slice(0, 4);
     acc[year] = (acc[year] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
@@ -69,8 +69,8 @@ export const Home = () => {
   const availableMonths = React.useMemo(() => {
     if (!selectedYear) return [];
     return Array.from(new Set(posts
-      .filter(p => new Date(p.date).getFullYear().toString() === selectedYear)
-      .map(p => (new Date(p.date).getMonth() + 1).toString().padStart(2, '0'))
+      .filter(p => p.date.slice(0, 4) === selectedYear)
+      .map(p => p.date.slice(5, 7))
     )).sort((a, b) => a.localeCompare(b));
   }, [selectedYear]);
 
@@ -110,13 +110,12 @@ export const Home = () => {
   };
 
   const filteredPosts = posts.filter(post => {
-    const postDate = new Date(post.date);
     const categoryMatch = !selectedCategory || post.category === selectedCategory;
     const tagsMatch = selectedTags.length === 0 || selectedTags.every(tag => post.tags.includes(tag));
-    const yearMatch = !selectedYear || postDate.getFullYear().toString() === selectedYear;
-    const monthMatch = !selectedMonth || (postDate.getMonth() + 1).toString().padStart(2, '0') === selectedMonth;
+    const yearMatch = !selectedYear || post.date.slice(0, 4) === selectedYear;
+    const monthMatch = !selectedMonth || post.date.slice(5, 7) === selectedMonth;
 
-    return categoryMatch && tagsMatch && yearMatch && monthMatch && !post.draft;
+    return categoryMatch && tagsMatch && yearMatch && monthMatch;
   });
 
   const totalPages = Math.ceil(filteredPosts.length / postsPerPage);
@@ -133,6 +132,12 @@ export const Home = () => {
   const handleYearSelect = (year: string | null) => {
     setSelectedYear(year);
     setSelectedMonth(null);
+    setCurrentPage(1);
+    scrollToTop();
+  };
+
+  const handleMonthSelect = (month: string | null) => {
+    setSelectedMonth(month);
     setCurrentPage(1);
     scrollToTop();
   };
@@ -310,7 +315,7 @@ export const Home = () => {
                               className="flex flex-wrap gap-2 pt-4 border-t border-neutral-200/50 dark:border-neutral-800/50"
                             >
                               <button
-                                onClick={() => setSelectedMonth(null)}
+                                onClick={() => handleMonthSelect(null)}
                                 className={cn(
                                   "px-2.5 py-1 rounded-full text-[9px] font-bold uppercase tracking-widest transition-all border-2",
                                   !selectedMonth
@@ -323,7 +328,7 @@ export const Home = () => {
                               {availableMonths.map(month => (
                                 <button
                                   key={month}
-                                  onClick={() => setSelectedMonth(month)}
+                                  onClick={() => handleMonthSelect(month)}
                                   className={cn(
                                     "px-2.5 py-1 rounded-full text-[9px] font-bold uppercase tracking-widest transition-all border-2",
                                     selectedMonth === month
@@ -523,7 +528,7 @@ export const Home = () => {
                           <span className="text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">{post.date}</span>
                           <div className="flex items-center gap-1.5 text-[10px] font-bold text-neutral-400 uppercase tracking-widest">
                             <BookOpen size={10} />
-                            {post.readingTime} min read
+                            {post.readingTime} {ui.post.drawer.readTime}
                           </div>
                         </div>
                         <h2 className="text-2xl md:text-3xl font-bold tracking-tight leading-tight group-hover:text-neutral-600 dark:group-hover:text-neutral-400 transition-colors">

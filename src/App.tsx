@@ -1,19 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useParams, useLocation, NavLink } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sun, Moon, ArrowLeft, Github, Twitter, Mail, Rss, ExternalLink, BookOpen, Code, Trophy, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, List, Tag, Folder, User, Calendar, RefreshCw, Search, X, CloudLightning, Music, Copy, Check, Menu } from 'lucide-react';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
-import 'katex/dist/katex.min.css';
+import { Sun, Moon, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, List, Search, X, CloudLightning, Copy, Check, Menu } from 'lucide-react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { posts, Post, timeline, TimelineEntry } from './data';
+import { posts, timeline } from './data';
 import { siteConfig } from './siteConfig';
 import { cn } from './lib/utils';
+import { buildToc, type TocItem } from './lib/toc';
+import { splitSearchText } from './lib/search';
 import { SearchProvider, useSearch } from './contexts/SearchContext';
-import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { Home } from './pages/Home';
 import { About } from './pages/About';
 import { Timeline } from './pages/Timeline';
@@ -161,12 +157,20 @@ const LangToggle = () => {
   );
 };
 
+const highlightMatches = (text: string, query: string) =>
+  splitSearchText(text, query).map((part, i) =>
+    i % 2 === 1
+      ? <mark key={i} className="bg-yellow-100 dark:bg-yellow-900/30 text-neutral-900 dark:text-neutral-100 px-0.5 rounded">{part}</mark>
+      : part
+  );
+
 const Navigation = () => {
   const { searchQuery, setSearchQuery } = useSearch();
   const { language } = useLanguage();
   const ui = siteConfig.ui[language as 'zh' | 'en'] || siteConfig.ui.zh;
   const [showResults, setShowResults] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const menuRef = React.useRef<HTMLDialogElement>(null);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
   const location = useLocation();
 
@@ -183,6 +187,26 @@ const Navigation = () => {
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!isMobileMenuOpen || !menu) return;
+
+    // The native top layer is independent of the header's transform and backdrop filter.
+    menu.showModal();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMobileMenuOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      desktop.removeEventListener('change', closeOnDesktop);
+      menu.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileMenuOpen]);
 
   const searchResults = React.useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -228,32 +252,38 @@ const Navigation = () => {
   ];
 
   return (
-    <nav className="flex items-center gap-4">
-      {/* Search Input - Desktop focus */}
-      <div className="relative flex items-center group" ref={dropdownRef}>
-        <Search className="absolute left-3 text-neutral-400 group-focus-within:text-neutral-900 dark:group-focus-within:text-neutral-100 transition-colors pointer-events-none" size={14} />
-        <input
-          type="text"
-          placeholder={ui.search}
-          value={searchQuery}
-          onChange={(e) => {
-            setSearchQuery(e.target.value);
-            setShowResults(true);
-          }}
-          onFocus={() => setShowResults(true)}
-          className="w-24 sm:w-48 bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 rounded-full pl-9 pr-8 py-1.5 text-xs outline-none focus:border-neutral-900 dark:focus:border-neutral-100 text-neutral-900 dark:text-neutral-100 transition-all focus:w-48 md:focus:w-56"
-        />
-        {searchQuery && (
-          <button 
-            onClick={() => {
-              setSearchQuery('');
-              setShowResults(false);
+    <nav className="flex min-w-0 flex-1 sm:flex-none items-center gap-1 sm:gap-4">
+      <div className="min-w-0 flex-1 sm:flex-none sm:relative" ref={dropdownRef}>
+        <div className="relative flex items-center group">
+          <Search className="absolute left-3 text-neutral-400 group-focus-within:text-neutral-900 dark:group-focus-within:text-neutral-100 transition-colors pointer-events-none" size={14} />
+          <input
+            type="text"
+            aria-label={ui.search}
+            placeholder={ui.search}
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setShowResults(true);
             }}
-            className="absolute right-2 p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
-          >
-            <X size={12} />
-          </button>
-        )}
+            onFocus={() => setShowResults(true)}
+            onKeyDown={event => {
+              if (event.key === 'Escape') setShowResults(false);
+            }}
+            className="min-w-0 w-full sm:w-48 bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 rounded-full pl-9 pr-8 py-1.5 text-xs outline-none focus:border-neutral-900 dark:focus:border-neutral-100 text-neutral-900 dark:text-neutral-100 transition-all md:focus:w-56"
+          />
+          {searchQuery && (
+            <button
+              aria-label={language === 'zh' ? '清除搜索' : 'Clear search'}
+              onClick={() => {
+                setSearchQuery('');
+                setShowResults(false);
+              }}
+              className="absolute right-2 p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
 
         <AnimatePresence>
           {showResults && searchQuery.trim() && (
@@ -261,7 +291,7 @@ const Navigation = () => {
               initial={{ opacity: 0, y: 10, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.95 }}
-              className="absolute top-full right-0 mt-4 w-72 sm:w-96 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-2xl rounded-3xl shadow-2xl border-2 border-neutral-200 dark:border-neutral-800 overflow-hidden z-[100]"
+              className="absolute top-full inset-x-0 sm:left-auto mt-4 sm:w-96 max-h-[calc(100dvh-8rem)] overflow-y-auto bg-white/95 dark:bg-neutral-950/95 backdrop-blur-2xl rounded-3xl shadow-2xl border-2 border-neutral-200 dark:border-neutral-800 z-[100]"
             >
               <div className="p-2">
                 {searchResults.length > 0 ? (
@@ -278,11 +308,7 @@ const Navigation = () => {
                         >
                         <div className="flex items-center justify-between gap-4 mb-2">
                           <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate group-hover/item:text-neutral-500 transition-colors">
-                            {result.title.split(new RegExp(`(${searchQuery})`, 'gi')).map((part, i) => 
-                              part.toLowerCase() === searchQuery.toLowerCase() 
-                                ? <mark key={i} className="bg-yellow-100 dark:bg-yellow-900/30 text-neutral-900 dark:text-neutral-100 px-0.5 rounded">{part}</mark>
-                                : part
-                            )}
+                            {highlightMatches(result.title, searchQuery)}
                           </h4>
                           <time className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest shrink-0">
                             {result.date}
@@ -291,11 +317,7 @@ const Navigation = () => {
                         
                         {result.snippet && (
                           <p className="text-[11px] text-neutral-500 dark:text-neutral-400 line-clamp-2 italic leading-relaxed mb-3">
-                            {result.snippet.split(new RegExp(`(${searchQuery})`, 'gi')).map((part, i) => 
-                              part.toLowerCase() === searchQuery.toLowerCase() 
-                                ? <mark key={i} className="bg-yellow-100 dark:bg-yellow-900/30 text-neutral-900 dark:text-neutral-100 px-0.5 rounded">{part}</mark>
-                                : part
-                            )}
+                            {highlightMatches(result.snippet, searchQuery)}
                           </p>
                         )}
                       </Link>
@@ -342,63 +364,77 @@ const Navigation = () => {
         
         {/* Hamburger Menu - Mobile View */}
         <button
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          aria-label={language === 'zh' ? '打开菜单' : 'Open menu'}
+          aria-haspopup="dialog"
+          aria-controls="mobile-menu"
+          onClick={() => {
+            setShowResults(false);
+            setIsMobileMenuOpen(true);
+          }}
           className="lg:hidden p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-all duration-300 active:scale-95 text-neutral-600 dark:text-neutral-400"
         >
           <Menu size={18} />
         </button>
       </div>
 
-      {/* Mobile Menu Drawer */}
-      <AnimatePresence>
+      <dialog
+        ref={menuRef}
+        id="mobile-menu"
+        aria-labelledby="mobile-menu-heading"
+        onCancel={() => setIsMobileMenuOpen(false)}
+        onClick={event => {
+          if (event.target === event.currentTarget) setIsMobileMenuOpen(false);
+        }}
+        className="fixed inset-0 m-0 h-full w-full max-h-none max-w-none overflow-hidden bg-transparent p-0 text-inherit backdrop:bg-black/40 backdrop:backdrop-blur-sm"
+      >
         {isMobileMenuOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200]"
-            />
-            <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed top-0 right-0 h-full w-72 bg-white dark:bg-neutral-950 shadow-2xl z-[201] p-10 flex flex-col gap-12"
-            >
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-bold tracking-[0.3em] text-neutral-300 uppercase">Menu</span>
-                <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors">
-                  <X size={24} />
-                </button>
-              </div>
-              <div className="flex flex-col gap-6">
-                {navLinks.map((link) => (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    className={cn(
-                      "text-3xl font-bold tracking-tighter transition-all",
-                      location.pathname === link.path ? "text-neutral-900 dark:text-neutral-100 scale-105 origin-left" : "text-neutral-400 hover:text-neutral-600"
-                    )}
-                  >
-                    {link.label}
-                  </Link>
+          <motion.div
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            className="absolute inset-y-0 right-0 w-72 max-w-[90vw] overflow-y-auto bg-white dark:bg-neutral-950 shadow-2xl p-10 flex flex-col gap-12"
+          >
+            <div className="flex justify-between items-center">
+              <span id="mobile-menu-heading" className="text-xs font-bold tracking-[0.3em] text-neutral-300 uppercase">
+                {language === 'zh' ? '菜单' : 'Menu'}
+              </span>
+              <button
+                aria-label={language === 'zh' ? '关闭菜单' : 'Close menu'}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
+              >
+                <X size={24} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-6">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.path}
+                  to={link.path}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={cn(
+                    "text-3xl font-bold tracking-tighter transition-all",
+                    location.pathname === link.path ? "text-neutral-900 dark:text-neutral-100 scale-105 origin-left" : "text-neutral-400 hover:text-neutral-600"
+                  )}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+            <div className="mt-auto pt-10 border-t border-neutral-100 dark:border-neutral-900 space-y-2">
+              <p className="text-[10px] font-bold text-neutral-300 uppercase tracking-widest">Connect</p>
+              <div className="flex gap-4">
+                {siteConfig.socials.filter(social => social.url && social.url !== '#').map(social => (
+                  <a key={social.name} href={social.url} aria-label={social.name}
+                    className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors">
+                    <social.icon size={18} />
+                  </a>
                 ))}
               </div>
-              <div className="mt-auto pt-10 border-t border-neutral-100 dark:border-neutral-900 space-y-2">
-                <p className="text-[10px] font-bold text-neutral-300 uppercase tracking-widest">Connect</p>
-                <div className="flex gap-4">
-                  <a href="#" className="p-2 -ml-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"><Twitter size={18} /></a>
-                  <a href="#" className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"><Github size={18} /></a>
-                  <a href="#" className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"><Mail size={18} /></a>
-                </div>
-              </div>
-            </motion.div>
-          </>
+            </div>
+          </motion.div>
         )}
-      </AnimatePresence>
+      </dialog>
     </nav>
   );
 };
@@ -411,13 +447,13 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
       <ReadingProgressBar />
       <BackToTop />
       <header className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-6xl">
-        <div className="bg-white/70 dark:bg-black/70 backdrop-blur-xl rounded-full px-6 h-16 flex justify-between items-center shadow-2xl shadow-black/5 dark:shadow-white/5 border-2 border-neutral-200/50 dark:border-neutral-800/50">
-          <Link to="/" className="flex items-center gap-2 group">
+        <div className="relative bg-white/70 dark:bg-black/70 backdrop-blur-xl rounded-full px-3 sm:px-6 h-16 flex gap-2 justify-between items-center shadow-2xl shadow-black/5 dark:shadow-white/5 border-2 border-neutral-200/50 dark:border-neutral-800/50">
+          <Link to="/" aria-label="Crain's world" className="flex shrink-0 items-center gap-2 group">
             <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 group-hover:border-neutral-400 dark:group-hover:border-neutral-600 transition-all duration-500 overflow-hidden">
               <CloudLightning size={18} className="text-neutral-700 dark:text-neutral-300 group-hover:scale-110 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-neutral-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
-            <span className="text-lg font-bold tracking-tighter hover:opacity-70 transition-opacity shrink-0">
+            <span className="hidden sm:inline text-lg font-bold tracking-tighter hover:opacity-70 transition-opacity shrink-0">
               Crain's world<span className="text-neutral-400">.</span>
             </span>
           </Link>
@@ -447,7 +483,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
             <div className="space-y-1">
               <p className="text-[10px] font-bold text-neutral-300 dark:text-neutral-700 uppercase tracking-widest">{ui.footer?.totalWords}</p>
               <p className="text-lg font-bold tabular-nums">
-                {posts.reduce((sum, p) => sum + (p.content || "").replace(/---[\s\S]*?---/, "").replace(/[#*`\n\r]/g, "").trim().length, 0).toLocaleString()}
+                {posts.reduce((sum, p) => sum + p.content.replace(/[#*`\n\r]/g, "").trim().length, 0).toLocaleString()}
               </p>
             </div>
           </div>
@@ -486,125 +522,15 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
 
 // --- TOC Logic ---
 
-interface TocItem {
-  id: string;
-  text: string;
-  level: number;
-  children: TocItem[];
+interface TocNodeProps {
+  item: TocItem;
+  depth?: number;
+  activeId: string;
+  activeItemRef?: React.RefObject<HTMLAnchorElement | null>;
+  onNavigate?: () => void;
 }
 
-// Recursively extract plain text from React children (handles <strong>, <em>, etc.)
-export const extractText = (node: any): string => {
-  if (typeof node === 'string') return node;
-  if (typeof node === 'number') return String(node);
-  if (!node) return '';
-  if (Array.isArray(node)) return node.map(extractText).join('');
-  if (node.props && node.props.children) return extractText(node.props.children);
-  return '';
-};
-
-const parseToc = (content: any): TocItem[] => {
-  if (typeof content !== 'string') {
-    return [];
-  }
-  const lines = content.split(/\r?\n/);
-  const toc: TocItem[] = [];
-  const stack: TocItem[] = [];
-  let inCodeBlock = false;
-
-  lines.forEach((line) => {
-    // Skip headings inside code blocks
-    if (line.trim().startsWith('```')) {
-      inCodeBlock = !inCodeBlock;
-      return;
-    }
-    if (inCodeBlock) return;
-
-    const match = line.trim().match(/^(#{1,6})\s+(.+)$/);
-    if (match) {
-      const level = match[1].length;
-      const rawText = match[2].trim();
-      // Strip inline markdown: bold, italic, code, links, images, strikethrough
-      const text = rawText
-        .replace(/!\[.*?\]\(.*?\)/g, '')     // images
-        .replace(/\[([^\]]*)\]\(.*?\)/g, '$1') // links
-        .replace(/\*\*(.+?)\*\*/g, '$1')     // bold
-        .replace(/__(.+?)__/g, '$1')          // bold alt
-        .replace(/\*(.+?)\*/g, '$1')          // italic
-        .replace(/_(.+?)_/g, '$1')            // italic alt
-        .replace(/~~(.+?)~~/g, '$1')          // strikethrough
-        .replace(/`(.+?)`/g, '$1')            // inline code
-        .trim();
-      const id = text.toLowerCase().replace(/\s+/g, '-');
-      
-      const item: TocItem = { id, text, level, children: [] };
-
-      if (level === 1) {
-        toc.push(item);
-        stack[0] = item;
-        stack.length = 1;
-      } else {
-        // Find the closest parent
-        let parentIndex = level - 2;
-        while (parentIndex >= 0 && !stack[parentIndex]) {
-          parentIndex--;
-        }
-        
-        if (parentIndex >= 0) {
-          stack[parentIndex].children.push(item);
-          stack[level - 1] = item;
-          stack.length = level;
-        } else {
-          toc.push(item);
-          stack[level - 1] = item;
-          stack.length = level;
-        }
-      }
-    }
-  });
-  return toc;
-};
-
-const flattenToc = (items: TocItem[]): string[] => {
-  const ids: string[] = [];
-  items.forEach(item => {
-    ids.push(item.id);
-    if (item.children.length > 0) ids.push(...flattenToc(item.children));
-  });
-  return ids;
-};
-
-const useActiveHeading = (headingIds: string[]) => {
-  const [activeId, setActiveId] = useState<string>('');
-
-  useEffect(() => {
-    if (headingIds.length === 0) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        // Find the first visible heading
-        const visible = entries.filter(e => e.isIntersecting);
-        if (visible.length > 0) {
-          // Pick the one closest to the top
-          visible.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-          setActiveId(visible[0].target.id);
-        }
-      },
-      { rootMargin: '-80px 0px -60% 0px', threshold: 0 }
-    );
-
-    headingIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-
-    return () => observer.disconnect();
-  }, [headingIds]);
-
-  return activeId;
-};
-
-const TocNode = ({ item, depth = 0, activeId, activeItemRef }: { item: TocItem; depth?: number; activeId?: string; activeItemRef?: React.RefObject<HTMLAnchorElement | null> }) => {
+const TocNode = ({ item, depth = 0, activeId, activeItemRef, onNavigate }: TocNodeProps) => {
   const [isExpanded, setIsExpanded] = useState(true);
   const hasChildren = item.children.length > 0;
   const isActive = activeId === item.id;
@@ -634,6 +560,7 @@ const TocNode = ({ item, depth = 0, activeId, activeItemRef }: { item: TocItem; 
           onClick={(e) => {
             e.preventDefault();
             document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth' });
+            onNavigate?.();
           }}
         >
           {item.text}
@@ -642,7 +569,7 @@ const TocNode = ({ item, depth = 0, activeId, activeItemRef }: { item: TocItem; 
       {hasChildren && isExpanded && (
         <div className={cn("pl-4 ml-1 border-l-2 transition-colors", isActive ? "border-neutral-900 dark:border-neutral-100" : "border-neutral-100 dark:border-neutral-900")}>
           {item.children.map((child) => (
-            <TocNode key={child.id} item={child} depth={depth + 1} activeId={activeId} activeItemRef={activeItemRef} />
+            <TocNode key={child.id} item={child} depth={depth + 1} activeId={activeId} activeItemRef={activeItemRef} onNavigate={onNavigate} />
           ))}
         </div>
       )}
@@ -831,13 +758,35 @@ export const GiscusComments = () => {
   );
 };
 
-export const TableOfContents = ({ content }: { content: string }) => {
-  const toc = parseToc(content);
+export const TableOfContents = ({ contentRef }: { contentRef: React.RefObject<HTMLDivElement | null> }) => {
+  const [toc, setToc] = useState<TocItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
-  const headingIds = React.useMemo(() => flattenToc(toc), [toc]);
-  const activeId = useActiveHeading(headingIds);
+  const [activeId, setActiveId] = useState('');
   const tocContainerRef = React.useRef<HTMLDivElement>(null);
   const activeItemRef = React.useRef<HTMLAnchorElement>(null);
+
+  React.useLayoutEffect(() => {
+    const body = contentRef.current;
+    if (!body) return;
+    const headings = Array.from(body.querySelectorAll<HTMLHeadingElement>('h1, h2, h3, h4, h5, h6'));
+    const reservedIds = Array.from(document.querySelectorAll('[id]'))
+      .filter(el => !body.contains(el) || !el.matches('h1, h2, h3, h4, h5, h6'))
+      .map(el => el.id);
+    setToc(buildToc(headings, reservedIds));
+
+    const visible = new Set<Element>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      const first = headings.find(heading => visible.has(heading));
+      if (first) setActiveId(first.id);
+    }, { rootMargin: '-96px 0px 0px 0px' });
+
+    headings.forEach(heading => observer.observe(heading));
+    return () => observer.disconnect();
+  }, [contentRef]);
 
   // Auto-scroll the TOC sidebar to keep the active item centered
   useEffect(() => {
@@ -873,6 +822,8 @@ export const TableOfContents = ({ content }: { content: string }) => {
       <div className="xl:hidden fixed top-24 right-4 z-50">
         <button
           onClick={() => setIsOpen(!isOpen)}
+          aria-label="Table of contents"
+          aria-expanded={isOpen}
           className="w-10 h-10 rounded-full bg-white/90 dark:bg-black/90 backdrop-blur-xl flex items-center justify-center shadow-xl border-2 border-neutral-200 dark:border-neutral-800 active:scale-95 transition-transform text-neutral-900 dark:text-neutral-100"
         >
           <List size={20} />
@@ -889,7 +840,7 @@ export const TableOfContents = ({ content }: { content: string }) => {
                 <div className="text-[10px] font-bold text-neutral-400 uppercase tracking-[0.3em]">CONTENTS</div>
                 <div className="space-y-2">
                   {toc.map((item) => (
-                    <TocNode key={item.id} item={item} activeId={activeId} />
+                    <TocNode key={item.id} item={item} activeId={activeId} onNavigate={() => setIsOpen(false)} />
                   ))}
                 </div>
               </div>
