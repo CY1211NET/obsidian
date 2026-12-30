@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sun, Moon, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, List, Search, X, CloudLightning, Copy, Check, Menu } from 'lucide-react';
+import { Sun, Moon, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, List, Search, X, CloudLightning, Copy, Check, Menu, Music2 } from 'lucide-react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { posts, timeline } from './data';
@@ -14,7 +14,9 @@ import { Home } from './pages/Home';
 import { About } from './pages/About';
 import { Timeline } from './pages/Timeline';
 import { PostDetail } from './pages/PostDetail';
-import { NeteasePlayer } from './components/NeteasePlayer';
+import { matchesSearch } from './lib/postFilters';
+import { useCompactLayout } from './hooks/useCompactLayout';
+import { NeteasePlayer, type MusicPanel } from './components/NeteasePlayer';
 import { SplashScreen } from './components/SplashScreen';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
 import Giscus from '@giscus/react';
@@ -114,7 +116,7 @@ const BackToTop = () => {
   );
 };
 
-const ThemeToggle = () => {
+const useThemeToggle = () => {
   const [isDark, setIsDark] = useState(() => {
     if (typeof window !== 'undefined') {
       return document.documentElement.classList.contains('dark') || 
@@ -164,7 +166,10 @@ const highlightMatches = (text: string, query: string) =>
       : part
   );
 
-const Navigation = () => {
+const Navigation = ({ openMusic }: { openMusic?: () => void }) => {
+  const compact = useCompactLayout();
+  const themeToggle = useThemeToggle();
+  const searchInput = React.useRef<HTMLInputElement>(null);
   const { searchQuery, setSearchQuery } = useSearch();
   const { language } = useLanguage();
   const ui = siteConfig.ui[language as 'zh' | 'en'] || siteConfig.ui.zh;
@@ -186,7 +191,12 @@ const Navigation = () => {
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
-  }, [location.pathname]);
+    setShowResults(false);
+  }, [location.pathname, compact]);
+
+  React.useLayoutEffect(() => {
+    if (compact && showResults) searchInput.current?.focus();
+  }, [compact, showResults]);
 
   useEffect(() => {
     const menu = menuRef.current;
@@ -196,13 +206,7 @@ const Navigation = () => {
     menu.showModal();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const desktop = window.matchMedia('(min-width: 64rem)');
-    const closeOnDesktop = () => {
-      if (desktop.matches) setIsMobileMenuOpen(false);
-    };
-    desktop.addEventListener('change', closeOnDesktop);
     return () => {
-      desktop.removeEventListener('change', closeOnDesktop);
       menu.close();
       document.body.style.overflow = previousOverflow;
     };
@@ -210,14 +214,9 @@ const Navigation = () => {
 
   const searchResults = React.useMemo(() => {
     if (!searchQuery.trim()) return [];
-    const lowerQuery = searchQuery.toLowerCase();
+    const lowerQuery = searchQuery.trim().toLowerCase();
     
-    const matchedPosts = posts.filter(p => 
-      p.title.toLowerCase().includes(lowerQuery) ||
-      p.category.toLowerCase().includes(lowerQuery) ||
-      p.tags.some(t => t.toLowerCase().includes(lowerQuery)) ||
-      p.content.toLowerCase().includes(lowerQuery)
-    ).map(p => ({
+    const matchedPosts = posts.filter(p => matchesSearch(p, lowerQuery)).map(p => ({
       id: p.id,
       title: p.title,
       date: p.date,
@@ -245,6 +244,11 @@ const Navigation = () => {
     return [...matchedPosts, ...matchedTimeline].slice(0, 6);
   }, [searchQuery]);
 
+  function showMatchingPosts() {
+    setShowResults(false);
+    document.getElementById('post-list')?.scrollIntoView();
+  }
+
   const navLinks = [
     { path: '/', label: ui.nav.home },
     { path: '/timeline', label: ui.nav.timeline },
@@ -252,11 +256,17 @@ const Navigation = () => {
   ];
 
   return (
-    <nav className="flex min-w-0 flex-1 sm:flex-none items-center gap-1 sm:gap-4">
-      <div className="min-w-0 flex-1 sm:flex-none sm:relative" ref={dropdownRef}>
+    <nav className="flex min-w-0 items-center gap-1 lg:gap-4">
+      {compact && <button aria-label={language === 'zh' ? '搜索' : 'Search'} aria-expanded={showResults}
+        onClick={() => setShowResults(true)} className="grid size-12 place-items-center">
+        <Search size={21} />
+      </button>}
+      <div ref={dropdownRef} className={cn('min-w-0 lg:relative', compact && (showResults
+        ? 'absolute inset-x-2 top-1.5 z-30 rounded-full bg-white dark:bg-neutral-950' : 'hidden'))}>
         <div className="relative flex items-center group">
           <Search className="absolute left-3 text-neutral-400 group-focus-within:text-neutral-900 dark:group-focus-within:text-neutral-100 transition-colors pointer-events-none" size={14} />
           <input
+            ref={searchInput}
             type="text"
             aria-label={ui.search}
             placeholder={ui.search}
@@ -268,21 +278,28 @@ const Navigation = () => {
             onFocus={() => setShowResults(true)}
             onKeyDown={event => {
               if (event.key === 'Escape') setShowResults(false);
+              if (event.key === 'Enter' && compact && location.pathname === '/' && !event.nativeEvent.isComposing) {
+                showMatchingPosts();
+              }
             }}
-            className="min-w-0 w-full sm:w-48 bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 rounded-full pl-9 pr-8 py-1.5 text-xs outline-none focus:border-neutral-900 dark:focus:border-neutral-100 text-neutral-900 dark:text-neutral-100 transition-all md:focus:w-56"
+            className="min-w-0 w-full lg:w-48 bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 rounded-full pl-9 pr-8 py-1.5 text-xs outline-none focus:border-neutral-900 dark:focus:border-neutral-100 text-neutral-900 dark:text-neutral-100 transition-all max-lg:h-12 max-lg:pr-24 max-lg:text-base lg:focus:w-56"
           />
           {searchQuery && (
             <button
               aria-label={language === 'zh' ? '清除搜索' : 'Clear search'}
               onClick={() => {
                 setSearchQuery('');
-                setShowResults(false);
+                searchInput.current?.focus();
               }}
-              className="absolute right-2 p-1 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
+              className="absolute right-12 grid size-12 place-items-center text-neutral-400 lg:right-2 lg:size-5 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
             >
-              <X size={12} />
+              <X size={compact ? 18 : 12} />
             </button>
           )}
+          {compact && <button className="absolute right-0 grid size-12 place-items-center"
+            aria-label={language === 'zh' ? '关闭搜索' : 'Close search'} onClick={() => setShowResults(false)}>
+            <ChevronUp size={20} />
+          </button>}
         </div>
 
         <AnimatePresence>
@@ -291,11 +308,14 @@ const Navigation = () => {
               initial={{ opacity: 0, y: 10, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.95 }}
-              className="absolute top-full inset-x-0 sm:left-auto mt-4 sm:w-96 max-h-[calc(100dvh-8rem)] overflow-y-auto bg-white/95 dark:bg-neutral-950/95 backdrop-blur-2xl rounded-3xl shadow-2xl border-2 border-neutral-200 dark:border-neutral-800 z-[100]"
+              className="absolute top-full inset-x-0 lg:left-auto mt-4 lg:w-96 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain bg-white dark:bg-neutral-950 lg:bg-white/95 lg:dark:bg-neutral-950/95 backdrop-blur-2xl rounded-3xl shadow-2xl border-2 border-neutral-200 dark:border-neutral-800 z-[100]"
             >
               <div className="p-2">
                 {searchResults.length > 0 ? (
                   <div className="space-y-1">
+                    {compact && location.pathname === '/' && (
+                      <button className="h-12 w-full text-sm font-semibold" onClick={showMatchingPosts}>{language === 'zh' ? '查看文章列表' : 'View matching posts'}</button>
+                    )}
                     {searchResults.map((result) => (
                         <Link
                           key={`${result.type}-${result.id}`}
@@ -307,7 +327,7 @@ const Navigation = () => {
                           className="block p-4 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-colors group/item border-2 border-transparent hover:border-neutral-200 dark:hover:border-neutral-800"
                         >
                         <div className="flex items-center justify-between gap-4 mb-2">
-                          <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 truncate group-hover/item:text-neutral-500 transition-colors">
+                          <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100 max-lg:line-clamp-2 lg:truncate group-hover/item:text-neutral-500 transition-colors">
                             {highlightMatches(result.title, searchQuery)}
                           </h4>
                           <time className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest shrink-0">
@@ -316,7 +336,7 @@ const Navigation = () => {
                         </div>
                         
                         {result.snippet && (
-                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400 line-clamp-2 italic leading-relaxed mb-3">
+                          <p className="text-sm lg:text-[11px] text-neutral-600 dark:text-neutral-400 line-clamp-2 lg:italic leading-relaxed">
                             {highlightMatches(result.snippet, searchQuery)}
                           </p>
                         )}
@@ -324,7 +344,7 @@ const Navigation = () => {
                     ))}
                   </div>
                 ) : (
-                  <div className="p-8 text-center text-xs text-neutral-400 italic">No results found</div>
+                  <div className="p-8 text-center text-xs text-neutral-400 italic">{language === 'zh' ? '没有找到相关内容' : 'No results found'}</div>
                 )}
               </div>
             </motion.div>
@@ -359,8 +379,7 @@ const Navigation = () => {
       </div>
 
       <div className="flex items-center gap-1">
-        <LangToggle />
-        <ThemeToggle />
+        {!compact && <><LangToggle />{themeToggle}</>}
         
         {/* Hamburger Menu - Mobile View */}
         <button
@@ -371,9 +390,9 @@ const Navigation = () => {
             setShowResults(false);
             setIsMobileMenuOpen(true);
           }}
-          className="lg:hidden p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900 transition-all duration-300 active:scale-95 text-neutral-600 dark:text-neutral-400"
+          className="lg:hidden grid size-12 place-items-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-900"
         >
-          <Menu size={18} />
+          <Menu size={21} />
         </button>
       </div>
 
@@ -392,7 +411,7 @@ const Navigation = () => {
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="absolute inset-y-0 right-0 w-72 max-w-[90vw] overflow-y-auto bg-white dark:bg-neutral-950 shadow-2xl p-10 flex flex-col gap-12"
+            className="absolute inset-y-0 right-0 w-72 max-w-[90vw] overflow-y-auto bg-white dark:bg-neutral-950 shadow-2xl p-7 flex flex-col gap-7"
           >
             <div className="flex justify-between items-center">
               <span id="mobile-menu-heading" className="text-xs font-bold tracking-[0.3em] text-neutral-300 uppercase">
@@ -421,9 +440,23 @@ const Navigation = () => {
                 </Link>
               ))}
             </div>
-            <div className="mt-auto pt-10 border-t border-neutral-100 dark:border-neutral-900 space-y-2">
+            <div className="space-y-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              {openMusic && (
+                <button className="flex min-h-12 items-center gap-3 font-medium" onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  openMusic();
+                }}>
+                  <Music2 size={19} />{language === 'zh' ? '音乐播放器' : 'Music player'}
+                </button>
+              )}
+              <div className="flex items-center justify-between text-sm [&_button]:min-h-12 [&_button]:min-w-12">
+                {language === 'zh' ? '语言与外观' : 'Language & theme'}
+                <div className="flex items-center"><LangToggle />{themeToggle}</div>
+              </div>
+            </div>
+            <div className="mt-auto pt-5 border-t border-neutral-100 dark:border-neutral-900 space-y-2">
               <p className="text-[10px] font-bold text-neutral-300 uppercase tracking-widest">Connect</p>
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 {siteConfig.socials.filter(social => social.url && social.url !== '#').map(social => (
                   <a key={social.name} href={social.url} aria-label={social.name}
                     className="p-2 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors">
@@ -442,32 +475,36 @@ const Navigation = () => {
 const Layout = ({ children }: { children: React.ReactNode }) => {
   const { language } = useLanguage();
   const ui = siteConfig.ui[language as 'zh' | 'en'] || siteConfig.ui.zh;
+  const isHome = useLocation().pathname === '/';
+  const [panel, setPanel] = useState<MusicPanel>('closed');
+  const hasMusic = siteConfig.music?.playlists?.length > 0;
+  const pageWidth = isHome ? 'max-w-[clamp(72rem,50vw+30rem,85rem)]' : 'max-w-6xl';
   return (
     <div className="min-h-screen selection:bg-neutral-900 selection:text-white dark:selection:bg-white dark:selection:text-black">
       <ReadingProgressBar />
       <BackToTop />
-      <header className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-[95%] max-w-6xl">
-        <div className="relative bg-white/70 dark:bg-black/70 backdrop-blur-xl rounded-full px-3 sm:px-6 h-16 flex gap-2 justify-between items-center shadow-2xl shadow-black/5 dark:shadow-white/5 border-2 border-neutral-200/50 dark:border-neutral-800/50">
+      <header className={cn('fixed top-0 left-1/2 -translate-x-1/2 z-50 w-full lg:top-6 lg:w-[95%]', pageWidth)}>
+        <div className="relative flex h-[62px] items-center justify-between gap-2 border-b border-neutral-200 bg-white/95 pr-2.5 pl-5 backdrop-blur-xl dark:border-neutral-800 dark:bg-neutral-950/95 lg:h-16 lg:rounded-full lg:border-2 lg:border-neutral-200/50 lg:bg-white/70 lg:px-6 lg:shadow-2xl lg:shadow-black/5 lg:dark:border-neutral-800/50 lg:dark:bg-black/70 lg:dark:shadow-white/5">
           <Link to="/" aria-label="Crain's world" className="flex shrink-0 items-center gap-2 group">
-            <div className="relative flex items-center justify-center w-8 h-8 rounded-lg bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 group-hover:border-neutral-400 dark:group-hover:border-neutral-600 transition-all duration-500 overflow-hidden">
+            <div className="relative hidden lg:flex items-center justify-center w-8 h-8 rounded-lg bg-neutral-100 dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 group-hover:border-neutral-400 dark:group-hover:border-neutral-600 transition-all duration-500 overflow-hidden">
               <CloudLightning size={18} className="text-neutral-700 dark:text-neutral-300 group-hover:scale-110 transition-transform duration-500" />
               <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-neutral-400/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
-            <span className="hidden sm:inline text-lg font-bold tracking-tighter hover:opacity-70 transition-opacity shrink-0">
+            <span className="text-[19px] lg:text-lg font-bold tracking-tighter hover:opacity-70 transition-opacity shrink-0">
               Crain's world<span className="text-neutral-400">.</span>
             </span>
           </Link>
-          <Navigation />
+          <Navigation openMusic={hasMusic ? () => setPanel('open') : undefined} />
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 pt-32 pb-24 md:pt-40 md:pb-32">
+      <main className={cn('mx-auto lg:px-6 lg:pt-40 lg:pb-32', isHome ? 'px-5 pt-[62px] pb-12' : 'px-6 pt-32 pb-24', pageWidth)}>
         <AnimatePresence mode="wait">
           {children}
         </AnimatePresence>
       </main>
 
-      <footer className="max-w-6xl mx-auto px-6 py-12 border-t border-neutral-100 dark:border-neutral-900">
+      <footer className={cn('mx-auto px-6 py-12 border-t border-neutral-100 dark:border-neutral-900', pageWidth)}>
         <div className="flex flex-col md:flex-row justify-between items-center gap-8">
           <div className="space-y-2 text-center md:text-left">
             <p className="text-sm font-medium tracking-tight">{ui.footer?.tagline}</p>
@@ -510,8 +547,11 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
         </div>
       </footer>
 
-      {siteConfig.music?.playlists && siteConfig.music.playlists.length > 0 && (
-        <NeteasePlayer 
+      {hasMusic && (
+        <NeteasePlayer
+           panel={panel}
+           setPanel={setPanel}
+           compactOnDesktop={isHome}
            playlists={siteConfig.music.playlists} 
            defaultPlaylistId={siteConfig.music.defaultPlaylistId || siteConfig.music.playlists[0].id} 
         />

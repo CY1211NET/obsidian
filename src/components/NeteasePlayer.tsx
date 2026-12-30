@@ -17,9 +17,18 @@ interface Playlist {
 const iconButton = 'grid size-9 shrink-0 place-items-center rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800';
 const linkStyle = 'inline-flex shrink-0 items-center gap-1 text-xs font-medium hover:underline';
 
-export function NeteasePlayer({ playlists, defaultPlaylistId }: { playlists: Playlist[]; defaultPlaylistId: string }) {
+export type MusicPanel = 'closed' | 'open' | 'minimized';
+
+interface PlayerProps {
+  playlists: Playlist[];
+  defaultPlaylistId: string;
+  compactOnDesktop: boolean;
+  panel: MusicPanel;
+  setPanel: (panel: MusicPanel) => void;
+}
+
+export function NeteasePlayer({ playlists, defaultPlaylistId, compactOnDesktop, panel, setPanel }: PlayerProps) {
   const zh = useLanguage().language === 'zh';
-  const [panel, setPanel] = useState<'closed' | 'open' | 'minimized'>('closed');
   const [official, setOfficial] = useState(true);
   const launcher = useRef<HTMLButtonElement>(null);
   const player = useMusicPlayer(defaultPlaylistId, !official && panel !== 'closed');
@@ -40,7 +49,8 @@ export function NeteasePlayer({ playlists, defaultPlaylistId }: { playlists: Pla
   }
 
   return (
-    <div className="fixed bottom-5 left-4 z-[100] flex flex-col-reverse items-start gap-3 max-[350px]:left-2 md:left-12"
+    <div className={cn('fixed bottom-5 left-4 z-[100] flex flex-col-reverse items-start gap-3 max-[350px]:left-2',
+      !expanded && 'max-lg:hidden', compactOnDesktop ? 'lg:left-1 xl:left-5' : 'md:left-12')}
       onKeyDown={e => {
         if (expanded && e.key === 'Escape') {
           setPanel('minimized');
@@ -51,7 +61,7 @@ export function NeteasePlayer({ playlists, defaultPlaylistId }: { playlists: Pla
         onClick={() => setPanel(expanded ? 'minimized' : 'open')}
         className="flex h-12 max-w-[min(280px,calc(100vw-2rem))] items-center gap-2.5 rounded-full border border-neutral-200 bg-white/95 px-3 text-sm font-medium text-neutral-900 shadow-lg backdrop-blur-xl dark:border-neutral-700 dark:bg-neutral-950/95 dark:text-neutral-100">
         {expanded ? <ChevronDown size={18} /> : <Disc3 size={24} className={cn('shrink-0', !official && wantsPlayback(state) && 'animate-[spin_8s_linear_infinite]')} />}
-        <span className="truncate">{expanded ? (zh ? '收起播放器' : 'Minimize') : official
+        <span className={cn('truncate', compactOnDesktop && !expanded && 'lg:max-[1650px]:sr-only')}>{expanded ? (zh ? '收起播放器' : 'Minimize') : official
           ? (zh ? '网易云音乐' : 'NetEase Music') : player.song?.title || (zh ? '站内播放' : 'Site player')}</span>
       </button>
       {panel !== 'closed' && (

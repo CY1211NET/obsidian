@@ -25,10 +25,12 @@ export const siteConfig = {
         ],
         zh: {
             title: "我开始记录我的一切",
+            location: "南昌 · 厦门",
             subtitle: "拍摄于 @ 南昌,厦门"
         },
         en: {
             title: "I started recording everything about me",
+            location: "Nanchang · Xiamen",
             subtitle: "Shot @ Nanchang, Xiamen"
         }
     },
